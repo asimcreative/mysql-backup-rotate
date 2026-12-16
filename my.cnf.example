@@ -1,0 +1,21 @@
+# MySQL option file for mysql-backup-rotate.sh
+#
+# Install (never commit the real file):
+#   cp my.cnf.example ~/.my.cnf
+#   chmod 600 ~/.my.cnf
+#   nano ~/.my.cnf
+#
+# The script passes it as --defaults-extra-file, so the password is read
+# from this file by mysqldump/mysql and never appears on a command line,
+# in "ps" output or in your crontab.
+#
+# If you already have a ~/.my.cnf for other purposes, save this as e.g.
+# ~/.mysql-backup.cnf and set DEFAULTS_FILE in backup.conf.
+
+[client]
+user=cpuser_backup
+# Quote the password if it contains spaces, # or other special characters.
+password="change-me"
+host=localhost
+# port=3306
+# socket=/var/lib/mysql/mysql.sock

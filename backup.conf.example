@@ -1,0 +1,97 @@
+# backup.conf - settings for mysql-backup-rotate.sh
+#
+# Copy to ~/.config/mysql-backup-rotate/backup.conf (or pass --config FILE):
+#   mkdir -p ~/.config/mysql-backup-rotate
+#   cp backup.conf.example ~/.config/mysql-backup-rotate/backup.conf
+#   chmod 600 ~/.config/mysql-backup-rotate/backup.conf
+#
+# Format: KEY=VALUE, one per line. The file is parsed, never executed.
+# ~ and $HOME are expanded in path settings. Command-line flags win.
+#
+# NO PASSWORDS HERE. MySQL credentials go in the option file named by
+# DEFAULTS_FILE (see my.cnf.example).
+
+# --- Where and what --------------------------------------------------------
+
+# Backups go to BACKUP_DIR/<database>/<database>_YYYY-MM-DD_HHMMSS.sql.gz
+# Keep this OUTSIDE public_html.
+BACKUP_DIR=~/backups/mysql
+
+# MySQL option file with [client] user= and password= (chmod 600).
+DEFAULTS_FILE=~/.my.cnf
+
+# "all" = every database the MySQL user can see, minus system schemas
+# (information_schema, performance_schema, mysql, sys).
+# Or a space separated list: DATABASES="cpuser_shop cpuser_blog"
+DATABASES=all
+
+# Skipped when DATABASES=all. Space separated.
+EXCLUDE_DATABASES=
+
+# --- Rotation (grandfather-father-son) -------------------------------------
+
+# Newest backup of each of the last N days. Must be >= 1.
+KEEP_DAILY=7
+# Newest backup of each of the last N days that fall on WEEKLY_DAY.
+KEEP_WEEKLY=4
+# Newest backup of each of the last N days that are day MONTHLY_DAY of a month.
+KEEP_MONTHLY=6
+
+# 1=Monday ... 7=Sunday (0 and day names like "sun" also work).
+WEEKLY_DAY=7
+# 1-28 so that every month has that day.
+MONTHLY_DAY=1
+
+# --- mysqldump -------------------------------------------------------------
+
+# 1 (fastest) to 9 (smallest).
+GZIP_LEVEL=6
+
+# auto: include routines/events, and retry without them if the MySQL user
+#       lacks the privileges (a warning is logged; common on shared hosting)
+# yes:  always include; fail if not permitted
+# no:   never include
+DUMP_ROUTINES=auto
+DUMP_EVENTS=auto
+
+# Extra mysqldump options, space separated (no quoting supported).
+# --no-tablespaces avoids "Access denied; you need the PROCESS privilege"
+# on MySQL 8.0.21+ for accounts without PROCESS (typical on cPanel).
+# Add --column-statistics=0 when a MySQL 8 mysqldump talks to MariaDB.
+EXTRA_DUMP_OPTS=--no-tablespaces
+
+# yes:  check gzip integrity and the "-- Dump completed" footer
+# gzip: only check gzip integrity (use if you add --skip-comments)
+# no:   no verification
+VERIFY_DUMP=yes
+
+# Full paths if the binaries are not on cron's PATH.
+MYSQL_BIN=mysql
+MYSQLDUMP_BIN=mysqldump
+
+# --- Logging ---------------------------------------------------------------
+
+# Default: BACKUP_DIR/mysql-backup-rotate.log. "off" disables the log file.
+LOG_FILE=
+
+# --- Hooks (optional) ------------------------------------------------------
+# Run with bash -c. Values are passed as environment variables, never pasted
+# into the command, so odd file names cannot inject shell code. Use single
+# quotes around the whole value so $VARIABLES reach the hook unexpanded.
+
+# Runs after each successful backup. Available: $BACKUP_FILE,
+# $BACKUP_CHECKSUM_FILE, $BACKUP_DB, $BACKUP_DIR. Non-zero exit = exit code 6.
+# Example (rclone remote named "offsite" configured with "rclone config"):
+# UPLOAD_CMD='rclone copy "$BACKUP_FILE" "offsite:db-backups/$BACKUP_DB/" && rclone copy "$BACKUP_CHECKSUM_FILE" "offsite:db-backups/$BACKUP_DB/"'
+UPLOAD_CMD=
+
+# Runs when a backup run fails (or always, see NOTIFY_ON). Gets a one-line
+# summary on stdin and: $BACKUP_STATUS, $BACKUP_EXIT_CODE, $BACKUP_FAILED_DBS,
+# $BACKUP_SUMMARY, $BACKUP_LOG_FILE, $BACKUP_HOST, $BACKUP_DIR.
+# Examples:
+# NOTIFY_CMD='mail -s "DB backup failed on $BACKUP_HOST" YOUR-EMAIL-ADDRESS'
+# NOTIFY_CMD='curl -fsS -m 10 --data-urlencode "text=$BACKUP_SUMMARY" https://hooks.example.com/your-webhook'
+NOTIFY_CMD=
+
+# failure (default) or always.
+NOTIFY_ON=failure
