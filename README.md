@@ -6,7 +6,6 @@ servers: run it from cron, keep daily/weekly/monthly copies, sleep well.**
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Bash 4.2+](https://img.shields.io/badge/bash-4.2%2B-4EAA25?logo=gnubash&logoColor=white)
 ![MySQL / MariaDB](https://img.shields.io/badge/MySQL%20%7C%20MariaDB-supported-00758F?logo=mysql&logoColor=white)
-![Tests: bats](https://img.shields.io/badge/tests-bats-brightgreen)
 
 - **No passwords in cron or `ps`**: credentials come from a MySQL option file
   passed as `--defaults-extra-file`.
@@ -21,7 +20,8 @@ servers: run it from cron, keep daily/weekly/monthly copies, sleep well.**
   `.sha256` checksum file.
 - **GFS rotation**: keep N daily, N weekly (e.g. Sundays) and N monthly
   (e.g. the 1st) copies. Deterministic, based on file names, tested.
-- **Cron-friendly**: lock file against overlapping runs, log file, quiet
+- **Cron-friendly**: a lock against overlapping runs (`flock` when it is
+  installed, otherwise a lock directory), log file, quiet
   mode, documented exit codes, optional upload hook (rclone, scp, ...) and
   failure notification hook.
 - **Restore helper** with checksum verification and a confirmation prompt.
@@ -391,10 +391,18 @@ The MySQL user cannot see any non-system database. Add it to the databases
 in cPanel > MySQL Databases.
 
 **`Another run is in progress`**
-A previous run is still going (large databases, slow disk) or hung. The lock
-is `BACKUP_DIR/.mysql-backup-rotate.lock/`; it is cleaned up automatically
-if the process that created it no longer exists. Space out the cron
-schedule if runs overlap.
+A previous run is still going (large databases, slow disk) or hung. Space
+out the cron schedule if runs overlap.
+
+When `flock` (util-linux) is installed, the lock is a `flock` on
+`BACKUP_DIR/.mysql-backup-rotate.flock`. The kernel releases it when the run
+ends, even after a crash or `kill -9`, so it never goes stale; the empty file
+stays in place on purpose. Without `flock`, the lock is the directory
+`BACKUP_DIR/.mysql-backup-rotate.lock/`, which is removed automatically if
+the process that created it no longer exists. To force the directory lock
+(for example when `BACKUP_DIR` is on a network file system without `flock`
+support), set `MYSQL_BACKUP_ROTATE_LOCK=mkdir` in the cron line; `flock`
+forces `flock`, and `auto` (the default) picks it when available.
 
 **`dump looks incomplete (no '-- Dump completed' footer)`**
 mysqldump stopped early (killed by a resource limit, lost connection). If you
