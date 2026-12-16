@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - 2026-12-16
+
+### Added
+
+- `mysql-backup-rotate.sh`: backs up one, several or all MySQL/MariaDB
+  databases with `mysqldump --single-transaction --quick --routines
+  --triggers --events`, gzip compression and timestamped file names.
+- Credentials read only from a MySQL option file via
+  `--defaults-extra-file`.
+- Automatic fallback when the account lacks privileges for events or
+  routines (`DUMP_EVENTS` / `DUMP_ROUTINES` = `auto`, `yes`, `no`).
+- Dump verification (gzip integrity and "Dump completed" footer) and a
+  `.sha256` checksum file per backup.
+- Deterministic GFS rotation: daily, weekly (configurable weekday) and
+  monthly (configurable day of month) retention.
+- `--dry-run`, `--list`, `--rotate-only` and `--restore FILE DB` with
+  checksum verification and confirmation (`--yes` to skip).
+- Upload hook and failure notification hook, lock against overlapping runs,
+  log file, `--quiet` mode for cron, documented exit codes.
+- `backup.conf.example` and `my.cnf.example`.
+- bats test suite with stub `mysql` / `mysqldump` binaries.
+
+[1.0.0]: https://github.com/asimcreative/mysql-backup-rotate/releases/tag/v1.0.0
