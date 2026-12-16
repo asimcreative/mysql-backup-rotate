@@ -14,7 +14,7 @@
 
 set -Eeuo pipefail
 
-VERSION="1.0.0"
+VERSION="1.0.1"
 PROG="mysql-backup-rotate"
 
 # ---------------------------------------------------------------------------
@@ -73,10 +73,11 @@ RESTORE_FILE=""
 RESTORE_DB=""
 LOG_PATH=""
 LOCK_DIR=""
+LOCK_FILE=""
+LOCK_KIND=""
 LOCK_HELD=0
 CURRENT_PARTIAL=""
 MADE_TMP=""
-LAST_BACKUP_FILE=""
 LAST_BACKUP_BASE=""
 DUMP_ARGS=()
 TMP_FILES=()
@@ -287,6 +288,7 @@ is_yes() {
 
 expand_home() {
     local v=$1
+    # shellcheck disable=SC2088 # a literal "~/" prefix is matched on purpose
     case "$v" in
         "~") v=$HOME ;;
         "~/"*) v="$HOME/${v#"~/"}" ;;
@@ -514,9 +516,44 @@ require_bin() {
 }
 
 # ---------------------------------------------------------------------------
-# Locking (mkdir is atomic and portable; stale locks are detected by PID)
+# Locking. With flock(1) (util-linux) the kernel holds the lock and drops it
+# when the process exits, so there are no stale locks and no PID checks.
+# Without flock, or with MYSQL_BACKUP_ROTATE_LOCK=mkdir (for example on a
+# network file system without flock support), an atomic mkdir lock is used
+# and a stale lock is detected by its PID.
 # ---------------------------------------------------------------------------
 acquire_lock() {
+    local method=${MYSQL_BACKUP_ROTATE_LOCK:-auto}
+    case "$method" in
+        auto) if command -v flock >/dev/null 2>&1; then method="flock"; else method="mkdir"; fi ;;
+        flock) require_bin flock ;;
+        mkdir) ;;
+        *) die "$EXIT_USAGE" "MYSQL_BACKUP_ROTATE_LOCK must be auto, flock or mkdir" ;;
+    esac
+    if [[ "$method" == flock ]]; then
+        acquire_flock
+    else
+        acquire_mkdir_lock
+    fi
+}
+
+acquire_flock() {
+    # The lock file stays in place: deleting it would let two runs lock two
+    # different files.
+    LOCK_FILE="$BACKUP_DIR/.$PROG.flock"
+    if ! exec 9>>"$LOCK_FILE"; then
+        die "$EXIT_CONFIG" "Cannot open lock file $LOCK_FILE"
+    fi
+    if ! flock -n 9; then
+        exec 9>&-
+        die "$EXIT_LOCKED" "Another run is in progress (lock $LOCK_FILE)"
+    fi
+    LOCK_KIND="flock"
+    LOCK_HELD=1
+}
+
+acquire_mkdir_lock() {
+    LOCK_KIND="mkdir"
     LOCK_DIR="$BACKUP_DIR/.$PROG.lock"
     if mkdir "$LOCK_DIR" 2>/dev/null; then
         printf '%s\n' "$$" >"$LOCK_DIR/pid"
@@ -540,10 +577,14 @@ acquire_lock() {
 }
 
 release_lock() {
-    if [[ $LOCK_HELD -eq 1 && -n "$LOCK_DIR" ]]; then
+    [[ $LOCK_HELD -eq 1 ]] || return 0
+    if [[ "$LOCK_KIND" == flock ]]; then
+        flock -u 9 2>/dev/null || true
+        exec 9>&-
+    elif [[ -n "$LOCK_DIR" ]]; then
         rm -rf "$LOCK_DIR"
-        LOCK_HELD=0
     fi
+    LOCK_HELD=0
 }
 
 # make_tmp -> sets MADE_TMP (not a subshell, so cleanup can track the file)
@@ -656,14 +697,13 @@ run_upload_hook() {
     fi
 }
 
-# backup_db DB -> 0 on success; sets LAST_BACKUP_FILE
+# backup_db DB -> 0 on success; sets LAST_BACKUP_BASE
 backup_db() {
     local db=$1 dir="$BACKUP_DIR/$1" stamp base target tmp errfile
     stamp=$(date '+%Y-%m-%d_%H%M%S')
     base="${db}_${stamp}.sql.gz"
     target="$dir/$base"
     tmp="$target.partial"
-    LAST_BACKUP_FILE=$target
     LAST_BACKUP_BASE=$base
 
     local routines=$DUMP_ROUTINES events=$DUMP_EVENTS

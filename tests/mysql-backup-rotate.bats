@@ -17,7 +17,7 @@ setup() {
     chmod +x "$STUBS"/*
     export HOME="$T/home"
     mkdir -p "$HOME"
-    unset MYSQL_BACKUP_CONFIG
+    unset MYSQL_BACKUP_CONFIG MYSQL_BACKUP_ROTATE_LOCK
 
     export STUB_LOG="$T/stub.log"
     export STUB_DATABASES="information_schema mysql performance_schema sys shop blog"
@@ -76,7 +76,7 @@ remaining_dates() {
 @test "--version prints the version" {
     run bash "$SCRIPT" --version
     [ "$status" -eq 0 ]
-    [ "$output" = "mysql-backup-rotate 1.0.0" ]
+    [ "$output" = "mysql-backup-rotate 1.0.1" ]
 }
 
 @test "unknown option exits 2" {
@@ -376,7 +376,49 @@ EOF
     [[ "$output" == *"upload hook failed"* ]]
 }
 
+# fake_flock EXIT_CODE -> a flock(1) stand-in on PATH that logs its
+# arguments and exits with EXIT_CODE (1 = "already locked").
+fake_flock() {
+    mkdir -p "$T/flockbin"
+    printf '#!/usr/bin/env bash\necho "flock $*" >>"$STUB_LOG"\nexit %s\n' "$1" >"$T/flockbin/flock"
+    chmod +x "$T/flockbin/flock"
+    export PATH="$T/flockbin:$PATH"
+}
+
+@test "with flock available the lock is a flock on a lock file" {
+    fake_flock 0
+    run mbr --db shop
+    [ "$status" -eq 0 ]
+    grep -q '^flock -n 9$' "$STUB_LOG"
+    grep -q '^flock -u 9$' "$STUB_LOG"
+    [ -f "$BACKUPS/.mysql-backup-rotate.flock" ]
+    [ ! -e "$BACKUPS/.mysql-backup-rotate.lock" ]
+}
+
+@test "a flock held by another run makes a second run exit 4" {
+    fake_flock 1
+    run mbr --db shop
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"Another run is in progress (lock $BACKUPS/.mysql-backup-rotate.flock)"* ]]
+    [ -z "$(find "$BACKUPS" -name '*.sql.gz')" ]
+}
+
+@test "MYSQL_BACKUP_ROTATE_LOCK=mkdir uses the directory lock even with flock" {
+    fake_flock 0
+    MYSQL_BACKUP_ROTATE_LOCK=mkdir run mbr --db shop
+    [ "$status" -eq 0 ]
+    ! grep -q '^flock' "$STUB_LOG"
+    [ ! -e "$BACKUPS/.mysql-backup-rotate.lock" ]
+}
+
+@test "an invalid MYSQL_BACKUP_ROTATE_LOCK exits 2" {
+    MYSQL_BACKUP_ROTATE_LOCK=nfs run mbr --db shop
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"MYSQL_BACKUP_ROTATE_LOCK must be auto, flock or mkdir"* ]]
+}
+
 @test "a live lock makes a second run exit 4" {
+    export MYSQL_BACKUP_ROTATE_LOCK=mkdir
     mkdir -p "$BACKUPS/.mysql-backup-rotate.lock"
     echo "$$" >"$BACKUPS/.mysql-backup-rotate.lock/pid"
     run mbr --db shop
@@ -386,6 +428,7 @@ EOF
 }
 
 @test "a stale lock (dead pid) is removed" {
+    export MYSQL_BACKUP_ROTATE_LOCK=mkdir
     mkdir -p "$BACKUPS/.mysql-backup-rotate.lock"
     echo "999999" >"$BACKUPS/.mysql-backup-rotate.lock/pid"
     run mbr --db shop
