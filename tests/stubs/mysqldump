@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Test stub for mysqldump. Never talks to a server.
+#   STUB_LOG          file that receives one line per invocation (the args)
+#   STUB_DENY_EVENTS  if 1, fail like a real server when --events is passed
+#   STUB_DENY_ROUTINES if 1, fail like a real server when --routines is passed
+#   STUB_FAIL_DB      database name that always fails
+#   STUB_NO_FOOTER    if 1, omit the "-- Dump completed" footer
+set -euo pipefail
+
+printf 'mysqldump %s\n' "$*" >>"${STUB_LOG:-/dev/null}"
+
+db="${*: -1}"
+
+if [[ "${STUB_DENY_EVENTS:-0}" == 1 && " $* " == *" --events "* ]]; then
+    echo "mysqldump: Couldn't execute 'show events': Access denied for user 'backup'@'localhost' to database '$db' (1044)" >&2
+    exit 2
+fi
+if [[ "${STUB_DENY_ROUTINES:-0}" == 1 && " $* " == *" --routines "* ]]; then
+    echo "mysqldump: Couldn't execute 'SHOW FUNCTION STATUS WHERE Db = '$db'': Access denied; you need (at least one of) the SHOW_ROUTINE privilege(s) for this operation (1227)" >&2
+    exit 2
+fi
+if [[ -n "${STUB_FAIL_DB:-}" && "$db" == "$STUB_FAIL_DB" ]]; then
+    echo "mysqldump: Got error: 1049: Unknown database '$db' when selecting the database" >&2
+    exit 2
+fi
+
+cat <<SQL
+-- MySQL dump (test stub)
+-- Host: localhost    Database: $db
+CREATE TABLE \`t\` (\`id\` int NOT NULL);
+INSERT INTO \`t\` VALUES (1),(2),(3);
+SQL
+if [[ "${STUB_NO_FOOTER:-0}" != 1 ]]; then
+    echo "-- Dump completed on 2026-12-16  2:00:01"
+fi

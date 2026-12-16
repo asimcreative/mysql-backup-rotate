@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Test stub for the mysql client. Never talks to a server.
+#   STUB_LOG        file that receives one line per invocation (the args)
+#   STUB_DATABASES  space separated list returned by SHOW DATABASES
+#   STUB_RESTORE_OUT file that receives stdin when used for a restore
+set -euo pipefail
+
+printf 'mysql %s\n' "$*" >>"${STUB_LOG:-/dev/null}"
+
+if [[ " $* " == *" SHOW DATABASES "* ]]; then
+    for db in ${STUB_DATABASES:-}; do
+        printf '%s\n' "$db"
+    done
+    exit 0
+fi
+
+cat >"${STUB_RESTORE_OUT:-/dev/null}"
