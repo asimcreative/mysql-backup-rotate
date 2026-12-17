@@ -3,6 +3,7 @@
 **One dependable bash script for MySQL/MariaDB backups on cPanel and VPS
 servers: run it from cron, keep daily/weekly/monthly copies, sleep well.**
 
+[![CI](https://github.com/asimcreative/mysql-backup-rotate/actions/workflows/ci.yml/badge.svg)](https://github.com/asimcreative/mysql-backup-rotate/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Bash 4.2+](https://img.shields.io/badge/bash-4.2%2B-4EAA25?logo=gnubash&logoColor=white)
 ![MySQL / MariaDB](https://img.shields.io/badge/MySQL%20%7C%20MariaDB-supported-00758F?logo=mysql&logoColor=white)
@@ -450,6 +451,19 @@ privilege fallback, failure handling, hooks, locking and restore.
 ```bash
 npx bats tests/      # or: bats tests/
 ```
+
+`tests/integration.bats` runs against a real server and is skipped unless
+`MBR_IT_HOST` is set. It backs up with `DATABASES=all`, checks that system
+schemas are skipped, rotates real dumps, drops the database, restores the
+newest backup and compares the data, view and stored function with the
+original. It also checks that a tampered backup is refused:
+
+```bash
+MBR_IT_HOST=127.0.0.1 MBR_IT_USER=root MBR_IT_PASSWORD=... bats tests/integration.bats
+```
+
+CI runs the stub suite and shellcheck, and the integration tests against
+MySQL 8.0, MySQL 8.4 and MariaDB 11.4 service containers.
 
 ## License
 

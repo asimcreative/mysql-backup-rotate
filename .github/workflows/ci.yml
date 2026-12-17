@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests (stubs) + shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install bats and shellcheck
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bats shellcheck
+      - name: Syntax check
+        run: bash -n mysql-backup-rotate.sh
+      - name: shellcheck
+        run: shellcheck mysql-backup-rotate.sh tests/stubs/*
+      - name: bats
+        run: bats tests/
+
+  integration:
+    name: Round trip on ${{ matrix.db.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        db:
+          - name: MySQL 8.0
+            image: mysql:8.0
+            dump_opts: --no-tablespaces
+          - name: MySQL 8.4
+            image: mysql:8.4
+            dump_opts: --no-tablespaces
+          - name: MariaDB 11.4
+            image: mariadb:11.4
+            dump_opts: --no-tablespaces --column-statistics=0
+    services:
+      db:
+        image: ${{ matrix.db.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-pw
+          MARIADB_ROOT_PASSWORD: ci-root-pw
+        ports:
+          - 3306:3306
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install bats
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bats
+      - name: Wait for the server
+        run: |
+          for i in $(seq 1 60); do
+            if mysql -h 127.0.0.1 -P 3306 -uroot -pci-root-pw -e 'SELECT 1' >/dev/null 2>&1; then
+              mysql -h 127.0.0.1 -P 3306 -uroot -pci-root-pw -N -e 'SELECT VERSION()'
+              mysqldump --version
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "database server did not come up" >&2
+          exit 1
+      - name: Dump, rotate and restore against the real server
+        env:
+          MBR_IT_HOST: 127.0.0.1
+          MBR_IT_PORT: "3306"
+          MBR_IT_USER: root
+          MBR_IT_PASSWORD: ci-root-pw
+          MBR_IT_DUMP_OPTS: ${{ matrix.db.dump_opts }}
+        run: bats tests/integration.bats
