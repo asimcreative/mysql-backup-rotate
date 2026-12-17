@@ -1,10 +1,16 @@
-# mysql-backup-rotate
+# mysql-backup-rotate: MySQL and MariaDB backup script with daily, weekly and monthly rotation
 
-**One dependable bash script for MySQL/MariaDB backups on cPanel and VPS servers: run it from cron, keep daily/weekly/monthly copies, sleep well.**
+mysql-backup-rotate is a free, open-source bash script for developers and server admins on cPanel hosting and VPS servers that backs up MySQL or MariaDB databases from cron as verified, gzip-compressed dumps and keeps daily, weekly and monthly copies. Built by [Muhammad Asim Saleem](https://www.asimsaleem.dev).
+
+```bash
+curl -fsSL -o ~/bin/mysql-backup-rotate.sh https://raw.githubusercontent.com/asimcreative/mysql-backup-rotate/main/mysql-backup-rotate.sh && chmod 700 ~/bin/mysql-backup-rotate.sh
+```
 
 [![CI](https://github.com/asimcreative/mysql-backup-rotate/actions/workflows/ci.yml/badge.svg)](https://github.com/asimcreative/mysql-backup-rotate/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Bash 4.2+](https://img.shields.io/badge/bash-4.2%2B-4EAA25?logo=gnubash&logoColor=white)
 ![MySQL / MariaDB](https://img.shields.io/badge/MySQL%20%7C%20MariaDB-supported-00758F?logo=mysql&logoColor=white)
+
+## Features
 
 - **No passwords in cron or `ps`**: credentials come from a MySQL option file passed as `--defaults-extra-file`.
 - **One, several or all databases** (system schemas skipped automatically).
@@ -16,6 +22,31 @@
 - **Restore helper** with checksum verification and a confirmation prompt.
 
 Single file, no dependencies beyond `bash`, `mysqldump`, `mysql` and `gzip`.
+
+## Sample output
+
+A real run against a local MySQL 8.4 test server with two small databases, `blog` and `shop`:
+
+```text
+$ mysql-backup-rotate.sh -f my.cnf -o ./backups
+2026-12-17 12:01:12 [INFO] mysql-backup-rotate 1.0.1 starting (dir ./backups)
+2026-12-17 12:01:14 [INFO] [blog] dumping to ./backups/blog/blog_2026-12-17_120113.sql.gz
+2026-12-17 12:01:16 [INFO] [blog] ok: blog_2026-12-17_120113.sql.gz (743B)
+2026-12-17 12:01:17 [INFO] [blog] rotation kept 1, deleted 0
+2026-12-17 12:01:18 [INFO] [shop] dumping to ./backups/shop/shop_2026-12-17_120117.sql.gz
+2026-12-17 12:01:19 [INFO] [shop] ok: shop_2026-12-17_120117.sql.gz (789B)
+2026-12-17 12:01:19 [INFO] [shop] rotation kept 1, deleted 0
+2026-12-17 12:01:19 [INFO] Finished: 2 database(s) backed up
+
+$ mysql-backup-rotate.sh -f my.cnf -o ./backups --list
+Backups in ./backups (keep daily=7 weekly=4 monthly=6)
+
+DATABASE                 FILE                                                  SIZE  RETENTION
+blog                     blog_2026-12-17_120113.sql.gz                         743B  daily
+shop                     shop_2026-12-17_120117.sql.gz                         789B  daily
+```
+
+Each dump also gets a `.sha256` checksum file next to it. See [How rotation works](#how-rotation-works) for what is kept after many nights.
 
 ---
 
@@ -33,6 +64,7 @@ Single file, no dependencies beyond `bash`, `mysqldump`, `mysql` and `gzip`.
 - [Exit codes](#exit-codes)
 - [Troubleshooting](#troubleshooting)
 - [Security notes](#security-notes)
+- [FAQ](#faq)
 - [Running the tests](#running-the-tests)
 - [License](#license)
 
@@ -322,6 +354,32 @@ When `flock` (util-linux) is installed, the lock is a `flock` on `BACKUP_DIR/.my
 - Database names that contain `/` or start with `-` or `.` are refused, so they cannot escape `BACKUP_DIR` or be read as options.
 - Backups contain all your data, often including personal data and password hashes. Encrypt off-site copies (rclone's `crypt` remote, for example) and restrict who can access them.
 - Test restores regularly. A backup you have never restored is a hope, not a backup.
+
+## FAQ
+
+### Is mysql-backup-rotate free?
+
+Yes. It is open source under the MIT licence: one bash file with no dependencies beyond `bash`, `mysqldump`, `mysql` and `gzip`.
+
+### Does it work on cPanel shared hosting?
+
+Yes. Everything can be set up with cPanel's File Manager and Cron Jobs, without shell access (see [cPanel: Cron Jobs setup](#cpanel-cron-jobs-setup)). If the hosting account lacks the privileges to dump routines or events, the script retries without them and logs a warning instead of failing every night.
+
+### Does it support MariaDB?
+
+Yes. CI runs the integration tests against MySQL 8.0, MySQL 8.4 and MariaDB 11.4.
+
+### How many backups does it keep?
+
+By default the newest backup of each of the last 7 days, 4 weekly copies (Sundays) and 6 monthly copies (the 1st of the month). Change this with `--keep-daily`, `--keep-weekly` and `--keep-monthly` or the config file, and check the plan first with `--rotate-only --dry-run`.
+
+### Where is the database password stored?
+
+Only in a MySQL option file (`~/.my.cnf` by default, `chmod 600`) passed to mysqldump as `--defaults-extra-file`. It never appears on a command line, in `ps` output, in cron or in the log.
+
+### How do I restore a backup?
+
+Run `mysql-backup-rotate.sh --restore FILE DATABASE`. It verifies the `.sha256` checksum, tests the gzip file and asks you to type the database name before importing into the existing database (`--yes` skips the prompt). See [Restoring](#restoring).
 
 ## Running the tests
 
