@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- `VERIFY_DUMP=yes` together with `--skip-comments` or `--compact` in `EXTRA_DUMP_OPTS` is now rejected with exit code 2 before anything is dumped. Those options remove the `-- Dump completed` footer that the check looks for, so every dump used to be rejected and deleted and no backup was kept. Use `VERIFY_DUMP=gzip` with them.
+
 ## [1.0.1] - 2026-12-16
 
 ### Changed

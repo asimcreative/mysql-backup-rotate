@@ -471,6 +471,20 @@ validate_settings() {
         case "${!n}" in auto | yes | no) ;; *) invalid "$n must be auto, yes or no" ;; esac
     done
     case "$VERIFY_DUMP" in yes | gzip | no) ;; *) invalid "VERIFY_DUMP must be yes, gzip or no" ;; esac
+    # VERIFY_DUMP=yes looks for the "-- Dump completed" comment, which these
+    # options remove: every dump would be rejected and thrown away.
+    if [[ "$MODE" == "backup" && "$VERIFY_DUMP" == "yes" ]]; then
+        local opt
+        local -a opts=()
+        read -r -a opts <<<"$EXTRA_DUMP_OPTS"
+        for opt in ${opts[@]+"${opts[@]}"}; do
+            case "$opt" in
+                --skip-comments | --compact)
+                    invalid "EXTRA_DUMP_OPTS has $opt, which removes the '-- Dump completed' footer that VERIFY_DUMP=yes checks; set VERIFY_DUMP=gzip"
+                    ;;
+            esac
+        done
+    fi
     case "$NOTIFY_ON" in failure | always) ;; *) invalid "NOTIFY_ON must be failure or always" ;; esac
     [[ -n "$BACKUP_DIR" ]] || invalid "BACKUP_DIR is empty"
     BACKUP_DIR=$(expand_home "$BACKUP_DIR")

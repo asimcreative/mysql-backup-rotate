@@ -116,6 +116,27 @@ remaining_dates() {
     [ "$status" -eq 2 ]
 }
 
+@test "VERIFY_DUMP=yes with --skip-comments or --compact is rejected before dumping" {
+    write_config 'EXTRA_DUMP_OPTS="--no-tablespaces --skip-comments"'
+    run mbr --db shop
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"EXTRA_DUMP_OPTS has --skip-comments"* ]]
+    [[ "$output" == *"set VERIFY_DUMP=gzip"* ]]
+    [ ! -s "$STUB_LOG" ]
+
+    write_config 'EXTRA_DUMP_OPTS="--compact"'
+    run mbr --dry-run
+    [ "$status" -eq 2 ]
+
+    # Fine with VERIFY_DUMP=gzip, and --list or --rotate-only are not blocked.
+    write_config 'EXTRA_DUMP_OPTS="--skip-comments"' "VERIFY_DUMP=gzip"
+    run mbr --dry-run
+    [ "$status" -eq 0 ]
+    write_config 'EXTRA_DUMP_OPTS="--skip-comments"'
+    run mbr --list
+    [ "$status" -eq 0 ]
+}
+
 @test "config file is parsed, never executed" {
     write_config 'KEEP_DAILY=$(touch '"$T"'/pwned)3' 'UNKNOWN_KEY=1'
     run mbr --dry-run
