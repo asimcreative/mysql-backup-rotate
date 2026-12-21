@@ -76,7 +76,7 @@ remaining_dates() {
 @test "--version prints the version" {
     run bash "$SCRIPT" --version
     [ "$status" -eq 0 ]
-    [ "$output" = "mysql-backup-rotate 1.0.1" ]
+    [ "$output" = "mysql-backup-rotate 1.0.2" ]
 }
 
 @test "unknown option exits 2" {
