@@ -301,6 +301,25 @@ expand_home() {
 # ---------------------------------------------------------------------------
 # Config file: KEY=VALUE lines, parsed (never sourced/executed).
 # ---------------------------------------------------------------------------
+
+# parse_value RAW -> sets REPLY to the value without quotes and without a
+# trailing " # comment". A "#" inside quotes belongs to the value.
+parse_value() {
+    local raw=$1 q re
+    for q in '"' "'"; do
+        [[ "$raw" == "$q"* ]] || continue
+        # In this order: simple value, value with inner quotes, the same + comment.
+        for re in "^${q}([^${q}]*)${q}([[:space:]]+#.*)?\$" "^${q}(.*)${q}\$" "^${q}(.*)${q}[[:space:]]+#[^${q}]*\$"; do
+            if [[ "$raw" =~ $re ]]; then
+                REPLY=${BASH_REMATCH[1]}
+                return 0
+            fi
+        done
+    done
+    REPLY=${raw%%[[:space:]]#*}
+    REPLY=${REPLY%"${REPLY##*[![:space:]]}"}
+}
+
 load_config() {
     local file=$1 line key value lineno=0
     [[ -f "$file" ]] || die "$EXIT_CONFIG" "Config file not found: $file"
@@ -320,13 +339,8 @@ load_config() {
         value=${BASH_REMATCH[2]}
         # trim trailing whitespace
         value=${value%"${value##*[![:space:]]}"}
-        if [[ "$value" =~ ^\"(.*)\"$ ]]; then
-            value=${BASH_REMATCH[1]}
-        elif [[ "$value" =~ ^\'(.*)\'$ ]]; then
-            value=${BASH_REMATCH[1]}
-        else
-            value=${value%%[[:space:]]#*}
-        fi
+        parse_value "$value"
+        value=$REPLY
         if [[ " ${CONFIG_KEYS//$'\n'/ } " != *" $key "* ]]; then
             warn "Unknown setting '$key' on line $lineno of $file (ignored)"
             continue
