@@ -145,6 +145,32 @@ remaining_dates() {
     [ "$status" -eq 2 ]
 }
 
+@test "config values: quotes and trailing comments are removed" {
+    source "$SCRIPT"
+    check() {
+        parse_value "$1"
+        [ "$REPLY" = "$2" ] || { echo "$1 gave '$REPLY', expected '$2'"; return 1; }
+    }
+    check '/srv/backups' '/srv/backups'
+    check '/srv/backups # comment' '/srv/backups'
+    check '/srv/backups    # comment' '/srv/backups'
+    check '"/srv/my backups"' '/srv/my backups'
+    check '"/srv/my backups" # comment' '/srv/my backups'
+    check '"shop blog"  # was "shop"' 'shop blog'
+    check "'a # b' # it's a comment" 'a # b'
+    check '"mail -s "Backup" me@example.com"' 'mail -s "Backup" me@example.com'
+    check "'echo '#1' x' # comment" "echo '#1' x"
+    check 'a#b' 'a#b'
+    check '""' ''
+}
+
+@test "a commented BACKUP_DIR points at the directory, not at a quoted name" {
+    write_config "BACKUP_DIR=\"$BACKUPS\"   # daily backups"
+    run mbr --dry-run --list
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"dir=$BACKUPS keep"* ]]
+}
+
 @test "missing MySQL option file exits 3" {
     write_config "DEFAULTS_FILE=$T/does-not-exist.cnf"
     run mbr
