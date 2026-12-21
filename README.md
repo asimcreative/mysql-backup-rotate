@@ -165,10 +165,10 @@ mysql-backup-rotate.sh --restore FILE DATABASE [--yes] restore a backup
 | `-f, --defaults-file FILE` | MySQL option file (default `~/.my.cnf`). |
 | `-o, --dir DIR` | Backup directory (default `~/backups/mysql`). |
 | `-d, --db NAME` | Database to back up; repeatable. Positional names work too. |
-| `-x, --exclude NAME` | Skip a database when backing up all; repeatable. |
+| `-x, --exclude NAME` | Skip a database when backing up all, and when pruning; repeatable. |
 | `--keep-daily N` / `--keep-weekly N` / `--keep-monthly N` | Retention counts. |
 | `--no-rotate` | Back up without pruning. |
-| `--rotate-only` | Prune without dumping (all database folders, or the ones given). |
+| `--rotate-only` | Prune without dumping (all database folders, or the ones given, minus the excluded ones). |
 | `-l, --list` | List backups with size and the tier that keeps each. |
 | `--restore FILE DB` | Restore a `.sql.gz` into an existing database. |
 | `-y, --yes` | Skip the restore confirmation. |
@@ -196,7 +196,7 @@ All settings are optional; defaults are shown. The file is `KEY=VALUE` lines and
 | `BACKUP_DIR` | `~/backups/mysql` | Root folder; one sub-folder per database. Keep it outside `public_html` (the script warns otherwise). |
 | `DEFAULTS_FILE` | `~/.my.cnf` | MySQL option file with `[client]` credentials. |
 | `DATABASES` | `all` | `all`, or a space-separated list. |
-| `EXCLUDE_DATABASES` | (empty) | Skipped when `DATABASES=all`. `information_schema`, `performance_schema`, `mysql`, `sys` are always skipped. |
+| `EXCLUDE_DATABASES` | (empty) | Skipped when `DATABASES=all`; `--rotate-only` does not prune their old backups. `information_schema`, `performance_schema`, `mysql`, `sys` are always skipped. |
 | `KEEP_DAILY` | `7` | Days to keep (newest backup per day). Minimum 1. |
 | `KEEP_WEEKLY` | `4` | Weekly copies (backups taken on `WEEKLY_DAY`). `0` disables. |
 | `KEEP_MONTHLY` | `6` | Monthly copies (backups taken on `MONTHLY_DAY`). `0` disables. |

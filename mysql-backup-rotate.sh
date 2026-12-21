@@ -859,6 +859,12 @@ backup_names() {
     done
 }
 
+# is_selected DB -> 0 when DATABASES / EXCLUDE_DATABASES select DB for rotation
+is_selected() {
+    if [[ " $EXCLUDE_DATABASES " == *" $1 "* ]]; then return 1; fi
+    [[ "$DATABASES" == "all" || " $DATABASES " == *" $1 "* ]]
+}
+
 # rotate_db DB [VIRTUAL_NAME]
 # VIRTUAL_NAME lets a dry run include the backup it would have just created.
 rotate_db() {
@@ -915,7 +921,11 @@ do_list() {
             [[ -n "$name" ]] || continue
             found=1
             size=$(wc -c <"$BACKUP_DIR/$db/$name" | tr -d ' ')
-            if [[ "$tiers" == "-" ]]; then tiers="(pruned on next rotation)"; fi
+            if ! is_selected "$db"; then
+                tiers="(not rotated: database not selected)"
+            elif [[ "$tiers" == "-" ]]; then
+                tiers="(pruned on next rotation)"
+            fi
             printf '%-24s %-48s %9s  %s\n' "$db" "$name" "$(human_size "$size")" "$tiers"
         done < <(backup_names "$BACKUP_DIR/$db" "$db" |
             gfs_classify "$db" "$KEEP_DAILY" "$KEEP_WEEKLY" "$KEEP_MONTHLY" "$WEEKLY_DAY" "$MONTHLY_DAY")
@@ -933,7 +943,7 @@ do_rotate_only() {
     fi
     while IFS= read -r db; do
         [[ -n "$db" ]] || continue
-        if [[ "$DATABASES" != "all" && " $DATABASES " != *" $db "* ]]; then continue; fi
+        if ! is_selected "$db"; then continue; fi
         any=1
         rotate_db "$db"
     done < <(backup_db_dirs)

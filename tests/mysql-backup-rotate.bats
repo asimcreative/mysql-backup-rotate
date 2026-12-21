@@ -323,6 +323,24 @@ EOF
     [[ "$output" == *"shop_2026-12-07_020001.sql.gz"*"(pruned on next rotation)"* ]]
 }
 
+@test "--rotate-only leaves excluded databases alone and --list says so" {
+    write_config "EXCLUDE_DATABASES=archive"
+    make_daily_files shop 10 2026-12-16
+    make_daily_files blog 10 2026-12-16
+    make_daily_files archive 10 2026-12-16
+
+    run mbr --list
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"archive_2026-12-07_020001.sql.gz"*"(not rotated: database not selected)"* ]]
+    [[ "$output" == *"shop_2026-12-07_020001.sql.gz"*"(pruned on next rotation)"* ]]
+
+    run mbr --rotate-only --exclude blog
+    [ "$status" -eq 0 ]
+    [ "$(remaining_dates archive | wc -l)" -eq 10 ]
+    [ "$(remaining_dates blog | wc -l)" -eq 10 ]
+    [ "$(remaining_dates shop | wc -l)" -eq 7 ]
+}
+
 # ------------------------------------------------------- backups with stubs
 
 @test "backs up all user databases, skips system schemas, writes checksums" {

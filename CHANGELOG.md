@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - `VERIFY_DUMP=yes` together with `--skip-comments` or `--compact` in `EXTRA_DUMP_OPTS` is now rejected with exit code 2 before anything is dumped. Those options remove the `-- Dump completed` footer that the check looks for, so every dump used to be rejected and deleted and no backup was kept. Use `VERIFY_DUMP=gzip` with them.
 - Config file: a comment after a quoted value (`BACKUP_DIR="/srv/backups" # daily`) no longer keeps the quotes in the value, and two or more spaces before a comment no longer leave a trailing space. Both sent backups to a wrong directory such as `"/srv/backups"` with the quotes in its name.
+- `--rotate-only` ignored `EXCLUDE_DATABASES` and `--exclude`, and deleted old backups of databases you had excluded. They are now left alone, and `--list` marks backups that rotation does not touch as "not rotated" instead of "pruned on next rotation".
 
 ## [1.0.1] - 2026-12-16
 
