@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## [1.0.2] - 2026-12-21
 
 ### Fixed
 
@@ -39,5 +39,6 @@ All notable changes to this project are documented in this file. The format is b
 - `backup.conf.example` and `my.cnf.example`.
 - bats test suite with stub `mysql` / `mysqldump` binaries.
 
+[1.0.2]: https://github.com/asimcreative/mysql-backup-rotate/releases/tag/v1.0.2
 [1.0.1]: https://github.com/asimcreative/mysql-backup-rotate/releases/tag/v1.0.1
 [1.0.0]: https://github.com/asimcreative/mysql-backup-rotate/releases/tag/v1.0.0
